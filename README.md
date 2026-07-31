@@ -1,7 +1,8 @@
 # Yamaha V99x8 Tester for MSX
 Simple Arduino sketch & PCB to test if a V9958 is real.<br>
 
-PCB is designed & Arduino sketch generated (by Claude) but nothing is tested or sanity checked yet (3/Jul/2026).<br>
+- 3/Jul/2026: PCB is designed & Arduino sketch generated (by Claude) but nothing is tested or sanity checked yet (3/Jul/2026).
+- 31/Jul/2026: Test PCBs have been fabbed and should be arriving next week.
 
 Idea is to query the "identification number" of the chip from bits 1-5 of status register S#1:
 - 0 = V9938
