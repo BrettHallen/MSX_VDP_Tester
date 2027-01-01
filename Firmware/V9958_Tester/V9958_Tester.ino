@@ -115,7 +115,7 @@
  *        5. = genuine V9958 (DP lit)
  *        6  = V9968
  *        7  = V9978 
- *        -  = no response,
+ *        E  = error (no response), flashing
  *        F  = fail (unsteady answer)
  *        U  = unknown ID
  *    XTAL1(63)/XTAL2(64) -> clock: see CLOCK REQUIRED above (crystal across
@@ -168,7 +168,7 @@
 //   ID 3 -> '6' (V9968)   4 -> '7' (V9978)
 const uint8_t SEG_DIGIT[5] = { 0x4F, 0x66, 0x6D, 0x7D, 0x07 };
 const uint8_t SEG_9 = 0x6F;  // '9' : segments a, b, c, d, f, g (for testing only)
-const uint8_t SEG_DASH  = 0x40;  // '-'  : no response
+const uint8_t SEG_E     = 0x79;  // 'E'  : error (no response from the VDP)
 const uint8_t SEG_F     = 0x71;  // 'F'  : fail (ID not steady across reads)
 const uint8_t SEG_U     = 0x3E;  // 'U'  : unknown ID (steady, but not in the list)
 const uint8_t SEG_DP    = 0x80;  // decimal point : genuine-V9958 flag
@@ -181,6 +181,10 @@ const uint8_t  SNAKE_LENGTH   = 2;       // segments lit at once (1-4 looks best
 const uint16_t SNAKE_STEP_MS  = 120;      // smaller = faster
 const uint32_t RESULT_HOLD_MS = 15000;   // show a result this long before the
                                          // snake returns (0 = hold until next test)
+const uint16_t ERROR_FLASH_MS = 400;     // 'E' on time and off time
+
+bool     flashError = false;             // true while the result is a flashing 'E'
+uint32_t errorStart = 0;                 // when that 'E' first appeared
 
 const uint8_t PORT_CMD = 1;   // VDP status-read / register-write port
 
@@ -364,6 +368,17 @@ void updateSnake()
   head = (head + 1) & 7;
 }
 
+// Flash the 'E' after a "no response" result. Never blocks, and does nothing
+// for any other result, so 'F', 'U' and the chip digits stay steady.
+void updateErrorFlash() 
+{
+  static bool wasLit = true;
+  if (!flashError) return;
+  bool lit = ((millis() - errorStart) / ERROR_FLASH_MS) % 2 == 0;   // starts lit
+  if (lit != wasLit) showSegments(lit ? SEG_E : SEG_BLANK);
+  wasLit = lit;
+}
+
 void printSeparator()
 {
     Serial.println(F("========================================================="));
@@ -373,6 +388,7 @@ void runTest()
 {
   digitalWrite(PIN_LED, HIGH);
   showSegments(SEG_BLANK);         // clear the snake or the previous result
+  flashError = false;
   Serial.println();
   Serial.println(F(">> Running VDP test ... "));
   Serial.println();
@@ -381,7 +397,9 @@ void runTest()
 
   if (!vdpIsAlive()) 
   {
-    showSegments(SEG_DASH);
+    showSegments(SEG_E);
+    flashError = true;             // loop() flashes it from here
+    errorStart = millis();
     printSeparator();
     Serial.println(F("!! RESULT: no response - chip not detected!"));
     Serial.println(F("   Check the following:"));
@@ -483,7 +501,7 @@ void loop()
     if (digitalRead(PIN_BUTTON) == LOW) 
     {
       runTest();
-      while (digitalRead(PIN_BUTTON) == LOW) { /* wait for release */ }
+      while (digitalRead(PIN_BUTTON) == LOW) updateErrorFlash();  // wait for release
       delay(25);
       Serial.println();
       Serial.println(F(">> Press the button to test again."));
@@ -495,5 +513,6 @@ void loop()
   if (showingResult && RESULT_HOLD_MS > 0 && millis() - resultTime >= RESULT_HOLD_MS)
     showingResult = false;
 
-  if (!showingResult) updateSnake();
+  if (showingResult) updateErrorFlash();
+  else               updateSnake();
 }
